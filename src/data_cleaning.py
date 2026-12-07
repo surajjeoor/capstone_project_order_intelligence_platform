@@ -5,12 +5,11 @@ import numpy as np
 import pandas as pd
 from rich.console import Console
 from rich.table import Table
+from sklearn.model_selection import train_test_split
 
-AUDIT_COLUMNS = ["distance_km", "prep_time_min", "rider_load", "weather"]
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_INPUT_PATH = PROJECT_ROOT / "data" / "data_sources" / "orders.csv"
 DEFAULT_AUDIT_PATH = PROJECT_ROOT / "reports" / "partA_data_audit.md"
-
+AUDIT_COLUMNS = ["distance_km", "prep_time_min", "rider_load", "weather"]
 
 def print_df(df: pd.DataFrame, n: int = 10, title: str = "Data Preview") -> None:
     """Render the top `n` rows of a DataFrame as a Rich terminal table."""
@@ -134,10 +133,16 @@ def clean_orders(
     _record_audit_step(audit_rows, "5. Parse order_value_inr to numeric", cleaned)
 
     # 6. Mark impossible values as NaN before imputation
-    cleaned.loc[cleaned["items"] <= 0, "items"] = np.nan
-    cleaned.loc[cleaned["distance_km"] <= 0, "distance_km"] = np.nan
+    # cleaned.loc[cleaned["items"] <= 0, "items"] = np.nan
+    # cleaned.loc[cleaned["distance_km"] <= 0, "distance_km"] = np.nan
+    # _record_audit_step(
+    #     audit_rows, "6. Flag impossible values (items <= 0, distance_km <= 0)", cleaned
+    # )
+    cleaned = cleaned[
+        (cleaned["items"] > 0) & (cleaned["distance_km"] > 0)
+    ].reset_index(drop=True)
     _record_audit_step(
-        audit_rows, "6. Flag impossible values (items <= 0, distance_km <= 0)", cleaned
+        audit_rows, "6. Drop impossible values (items <= 0, distance_km <= 0)", cleaned
     )
 
     # 7. Impute missing values (median for numeric, mode for categorical weather)
@@ -154,20 +159,64 @@ def clean_orders(
 
     return cleaned
 
-
-if __name__ == "__main__":
-    raw_data = pd.read_csv(DEFAULT_INPUT_PATH)
-    cleaned_data = clean_orders(raw_data, audit_path=DEFAULT_AUDIT_PATH)
-
-    audit_preview = pd.DataFrame(
-        [
-            {"Metric": "Cleaned shape", "Value": f"{cleaned_data.shape[0]} rows x {cleaned_data.shape[1]} cols"},
-            {"Metric": "Audited missing cells remaining", "Value": _count_audit_missing(cleaned_data)},
-            {"Metric": "order_ts range", "Value": f"{cleaned_data['order_ts'].min()} -> {cleaned_data['order_ts'].max()}"},
-        ]
+#Splitting the dataset in 80% train and 20% test
+def split_orders(df: pd.DataFrame, seed: int = 42):
+    train, test = train_test_split(
+        df,
+        test_size=0.20,
+        random_state=seed,
+        stratify=df["cancelled"],
     )
-    print_df(audit_preview, n=5, title="Cleaning Summary")
-    print(f"Audit report saved to: {DEFAULT_AUDIT_PATH}")
-    #save the cleaned data to a csv file called "cleaned_orders.csv" in the data/data_sources directory
-    cleaned_data.to_csv(DEFAULT_INPUT_PATH.parent / "cleaned_orders.csv", index=False)
-    print(f"Cleaned data saved to: {DEFAULT_INPUT_PATH.parent / 'cleaned_orders.csv'}")
+    return train.reset_index(drop=True), test.reset_index(drop=True)
+
+
+#Outlier detection using IQR
+def flag_outliers(train: pd.DataFrame, test: pd.DataFrame):
+    train = train.copy()
+    test = test.copy()
+
+    q1 = train["order_value_inr"].quantile(0.25)
+    q3 = train["order_value_inr"].quantile(0.75)
+    iqr = q3 - q1
+    lower_fence = q1 - 1.5 * iqr
+    upper_fence = q3 + 1.5 * iqr
+
+    for df in (train, test):
+        df["is_value_outlier"] = (
+            (df["order_value_inr"] < lower_fence)
+            | (df["order_value_inr"] > upper_fence)
+        ).astype(int)
+
+    stats = {
+        "q1": float(q1),
+        "q3": float(q3),
+        "iqr": float(iqr),
+        "lower_fence": float(lower_fence),
+        "upper_fence": float(upper_fence),
+        "train_flagged": int(train["is_value_outlier"].sum()),
+        "test_flagged": int(test["is_value_outlier"].sum()),
+    }
+    return train, test, stats
+
+
+#Imputing missing values using training data using medians
+def impute_train_test(train: pd.DataFrame, test: pd.DataFrame):
+    train_imp = train.copy()
+    test_imp = test.copy()
+
+    num_cols = ["distance_km", "prep_time_min", "rider_load"]
+    medians = {col: float(train_imp[col].median()) for col in num_cols}
+    weather_mode = str(train_imp["weather"].mode(dropna=True).iloc[0])
+
+    for col, med in medians.items():
+        train_imp[col] = train_imp[col].fillna(med)
+        test_imp[col] = test_imp[col].fillna(med)
+
+    train_imp["weather"] = train_imp["weather"].fillna(weather_mode)
+    test_imp["weather"] = test_imp["weather"].fillna(weather_mode)
+
+    assert train_imp.isna().sum().sum() == 0, "Missing values remain in train_imputed"
+    assert test_imp.isna().sum().sum() == 0, "Missing values remain in test_imputed"
+
+    impute_values = {**medians, "weather_mode": weather_mode}
+    return train_imp, test_imp, impute_values

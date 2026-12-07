@@ -10,5 +10,5 @@ Tracked missing cells across: `distance_km, prep_time_min, rider_load, weather`.
 | 3. Standardize city names                                |       12000 |                    1440 |              480 |                360 |             360 |          240 |
 | 4. Parse order_ts timestamps                             |       12000 |                    1440 |              480 |                360 |             360 |          240 |
 | 5. Parse order_value_inr to numeric                      |       12000 |                    1440 |              480 |                360 |             360 |          240 |
-| 6. Flag impossible values (items <= 0, distance_km <= 0) |       12000 |                    1455 |              495 |                360 |             360 |          240 |
-| 7. Impute missing values (median/mode)                   |       12000 |                       0 |                0 |                  0 |               0 |            0 |
+| 6. Drop impossible values (items <= 0, distance_km <= 0) |       11481 |                     922 |                0 |                343 |             347 |          232 |
+| 7. Impute missing values (median/mode)                   |       11481 |                       0 |                0 |                  0 |               0 |            0 |
