@@ -132,7 +132,7 @@ def clean_orders(
     cleaned["order_value_inr"] = _parse_inr_values(cleaned["order_value_inr"])
     _record_audit_step(audit_rows, "5. Parse order_value_inr to numeric", cleaned)
 
-    # 6. Mark impossible values as NaN before imputation
+    # 6. Mark impossible values as NaN before imputation and drop it
     # cleaned.loc[cleaned["items"] <= 0, "items"] = np.nan
     # cleaned.loc[cleaned["distance_km"] <= 0, "distance_km"] = np.nan
     # _record_audit_step(
