@@ -72,6 +72,14 @@ if __name__ == "__main__":
     restaurants_df = pd.read_csv(DEFAULT_INPUT_PATH.parent / "restaurants.csv")
     customers_df = pd.read_csv(DEFAULT_INPUT_PATH.parent / "customers.csv")
     merged_dict = merge_and_verify_summaries(train_df, restaurants_df, customers_df)
+    output_path_merged=PROJECT_ROOT/"reports"/"merged_report.md"
+    f.write("# Merged Report\n\n")
+    f.write("## Percentage of orders per city with delivery_time_min > 60\n\n")
+    f.write(pd.DataFrame(merged_dict["pct_above_60_pd"]).to_markdown(index=False))
+    f.write("\n")
+
+    print(f"\n mean_eta_matrix_np: {merged_dict["mean_eta_matrix_np"]}")
+    print(f"\n max_diff: {merged_dict["max_diff"]}\n")
 
     # Part A Task 7: Exploratory data analysis (strictly on training set + raw orders)
     result_dict = run_task7_eda(train_df, raw_data)
