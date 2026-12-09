@@ -1,0 +1,128 @@
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score, average_precision_score
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+# Optional: import XGBoost and LightGBM (use whichever are installed in your environment)
+from xgboost import XGBClassifier
+from lightgbm import LGBMClassifier
+
+#import all parts of the features.property
+from src.features import (
+    CATEGORICAL_FEATURES,
+    DEFAULT_PARTB_REPORT_PATH,
+    DEFAULT_TEST_PATH,
+    DEFAULT_TRAIN_PATH,
+    NUMERIC_FEATURES,
+    build_preprocessing_pipeline,
+    compute_mean_baseline,
+    compute_restaurant_freq_counts,
+    get_eta_validation_split,
+    verify_linear_design_rank,
+    write_partB_framing_and_features_report,
+)
+
+from sklearn.dummy import DummyClassifier
+from sklearn.metrics import accuracy_score, average_precision_score
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_PARTB_REPORT_PATH = PROJECT_ROOT / "reports" / "partB_cancel_risk.md"
+
+#task 9:
+train_df = pd.read_csv(DEFAULT_TRAIN_PATH)
+test_df = pd.read_csv(DEFAULT_TEST_PATH)
+restaurants_df = pd.read_csv("data/restaurants.csv")
+
+train_y=train_df["cancelled"]
+train_x_raw=train_df.drop(columns=["cancelled"])
+
+test_y=test_df["cancelled"]
+test_x_raw=test_df.drop(columns=["cancelled"])
+
+dumb_model=DummyClassifier(strategy="most_frequent")
+dumb_model.fit(train_x_raw, train_y)
+dumb_model_pred=dumb_model.predict(test_x_raw)
+print(f"dumb model accuracy {accuracy_score(test_y, dumb_model_pred)}")
+print(f"dumb model average precision {average_precision_score(test_y, dumb_model_pred)}")
+
+no_skill_model=DummyClassifier(strategy="prior")
+no_skill_model.fit(train_x_raw, train_y)
+no_skill_model_pred=no_skill_model.predict(test_x_raw)
+print(f"dumb model accuracy {accuracy_score(test_y, dumb_model_pred)}")
+print(f"dumb model average precision {average_precision_score(test_y, dumb_model_pred)}")
+
+print(f"Dummy 'never cancelled' Accuracy: {accuracy_score(test_y, dumb_model_pred):.4f} ({accuracy_score(test_y, dumb_model_pred)*100:.2f}%)")
+print(f"No-skill Precision-Recall AUC:  {average_precision_score(test_y, dumb_model_pred):.4f}")
+
+output_path=DEFAULT_PARTB_REPORT_PATH
+output_path.parent.mkdir(parents=True, exist_ok=True)
+with open(output_path, "w", encoding="utf-8") as f:
+    f.write("# Report of the Baseline Accuracy\n\n")
+    f.write(f"dumb model accuracy {accuracy_score(test_y, dumb_model_pred)}\n\n")
+    f.write(f"dumb model average precision {average_precision_score(test_y, dumb_model_pred)}\n\n")
+    f.write("## Never cancelled accuracy\n\n")
+    f.write(f"\n\nDummy 'never cancelled' Accuracy: {accuracy_score(test_y, dumb_model_pred):.4f} ({accuracy_score(test_y, dumb_model_pred)*100:.2f}%)\n\n")
+    f.write(f"\n No-skill Precision-Recall AUC:  {average_precision_score(test_y, dumb_model_pred):.4f}")
+
+    f.write("\n\n## Important Questionaire\n\n")
+    f.write(f"Why Accuracy & ROC-AUC mislead")
+    f.write(f"\n because Dummer model always gonna catch order as not cancelled as the matter of fact there are some orders which will be cancelled.\n So the dummer model catches 93.3% \n are of the orders as not cancelled while catching zero cancellations. The ROC-AUC curve has been flattened\n")
+    f.write(f"\n Why PR-AUC is preferred\n")
+    f.write(f"Precsion-Recall AUC is preferred because it evaluates the class with minority positive measuring the trade off between actual cancellation(recall) \n and avoiding false alarm(precsion) without getting diluted in the majority values \n")
+    f.write("\n")
+
+
+
+
+
+#class counts positivity rates
+print(f"train class counts {train_y.value_counts()}")
+print(f"test class counts {test_y.value_counts()}")
+
+print(f"train class positivity rates {train_y.value_counts(normalize=True)}")
+print(f"test class positivity rates {test_y.value_counts(normalize=True)}")
+
+
+
+#task 10 creating the leaky model function first
+# Minimal feature prep INCLUDING leaky columns (refund_issued, delivery_time_min)
+def make_leaky_features(df):
+    out = df.merge(restaurants_df, on="restaurant_id", how="left")
+    ts = pd.to_datetime(out["order_ts"])
+    out["order_hour"] = ts.dt.hour
+    out["day_of_week"] = ts.dt.dayofweek
+    # Drop only raw IDs/timestamps, deliberately keeping leaky post-outcome columns
+    drop_cols = ["order_id", "customer_id", "restaurant_id", "order_ts", "cancelled"]
+    return out.drop(columns=[c for c in drop_cols if c in out.columns])
+
+X_train_leaky = make_leaky_features(train_df)
+y_train = train_df["cancelled"]
+X_test_leaky = make_leaky_features(test_df)
+y_test = test_df["cancelled"]
+
+num_cols = X_train_leaky.select_dtypes(include=["number", "bool"]).columns.tolist()
+cat_cols = X_train_leaky.select_dtypes(include=["object", "category"]).columns.tolist()
+
+leaky_pipe = Pipeline([
+    ("prep", ColumnTransformer([
+        ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num_cols),
+        ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")), ("ohe", OneHotEncoder(drop="first", handle_unknown="ignore"))]), cat_cols),
+    ])),
+    ("clf", LogisticRegression(max_iter=1000, random_state=42)),
+])
+
+leaky_pipe.fit(X_train_leaky, y_train)
+y_prob_leaky = leaky_pipe.predict_proba(X_test_leaky)[:, 1]
+
+print(f"Leaky Model Test ROC-AUC: {roc_auc_score(y_test, y_prob_leaky):.4f}")
+print(f"Leaky Model Test PR-AUC:  {average_precision_score(y_test, y_prob_leaky):.4f}")
