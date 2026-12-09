@@ -11,6 +11,7 @@ from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.ensemble import RandomForestRegressor
 from xgboost import XGBRegressor
+import joblib
 
 from src.data_cleaning import print_df
 from src.features import (
@@ -614,3 +615,9 @@ if __name__ == "__main__":
         f"Val RMSE={trees['xgb_val_rmse']:.4f} | Test RMSE={trees['xgb_test_rmse']:.4f}"
     )
     print(f"Full Part B report written to: {DEFAULT_PARTB_REPORT_PATH}")
+
+#save all models in the form of joblib
+joblib.dump(lin_knn, "lin_knn.joblib")
+joblib.dump(reg, "reg.joblib")
+joblib.dump(trees, "trees.joblib")
+
