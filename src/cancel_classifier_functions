@@ -126,3 +126,156 @@ y_prob_leaky = leaky_pipe.predict_proba(X_test_leaky)[:, 1]
 
 print(f"Leaky Model Test ROC-AUC: {roc_auc_score(y_test, y_prob_leaky):.4f}")
 print(f"Leaky Model Test PR-AUC:  {average_precision_score(y_test, y_prob_leaky):.4f}")
+
+with open(output_path, "w", encoding="utf-8") as f:
+    f.write("# Report of the Leaky models accuracy\n\n")
+    f.write(f"Leaky Model Test ROC-AUC: {roc_auc_score(y_test, y_prob_leaky):.4f} \n\n")
+    f.write(f"Leaky Model Test PR-AUC:  {average_precision_score(y_test, y_prob_leaky):.4f}\n\n")
+    f.write("\n")
+    f.write("### Why refund_issued leaks\n\n")
+    f.write(f"Refunds are only triggered after an order is cancelled or fails delivery—it is \n an effect of cancellation, not a cause known at checkout. \n\n")
+    f.write("### Why delivery_time_min leaks\n\n")
+    f.write(f"Cancelled orders never complete delivery, so delivery_time_min is systematically missing (NaN) \n whenever cancelled == 1 (the imputer + missingness pattern immediately gives away the label).\n\n")
+
+import numpy as np
+import pandas as pd
+
+# Compute frequency map strictly from training data
+freq_counts = train_df["restaurant_id"].value_counts().to_dict()
+
+# Adjust prep_time_min / rider_load to match your Stage 1 Task 2 decision
+STAGE2_NUM_COLS = [
+    "items",
+    "order_value_inr",
+    "distance_km",
+    "rating",
+    "avg_prep_min",
+    "restaurant_freq",
+    "order_hour",
+    "hour_sin",
+    "hour_cos",
+    "is_peak_hour",
+    "is_weekend",
+    "value_per_item",
+    # Include "prep_time_min", "rider_load" ONLY if you kept them in Stage 1 Task 2
+]
+
+STAGE2_CAT_COLS = [
+    "city",
+    "weather",
+    "payment_mode",
+    "promo_used",
+    "cuisine",
+    "price_tier",
+]
+
+STAGE2_FEATURE_COLS = STAGE2_NUM_COLS + STAGE2_CAT_COLS
+
+
+def build_features_without_leaky(df: pd.DataFrame, freq_counts: dict) -> pd.DataFrame:
+    out = df.copy()
+
+    # 1. Join restaurant metadata
+    restaurants = pd.read_csv("data/restaurants.csv")
+    out = out.merge(
+        restaurants[["restaurant_id", "cuisine", "rating", "avg_prep_min", "price_tier"]],
+        on="restaurant_id",
+        how="left",
+    )
+
+    # 2. Frequency-encode restaurant_id (unseen restaurants default to 0)
+    out["restaurant_freq"] = out["restaurant_id"].map(freq_counts).fillna(0)
+
+    # 3. Parse order_ts into cyclical & peak-hour features
+    ts = pd.to_datetime(out["order_ts"])
+    out["order_hour"] = ts.dt.hour
+    out["hour_sin"] = np.sin(2 * np.pi * out["order_hour"] / 24.0)
+    out["hour_cos"] = np.cos(2 * np.pi * out["order_hour"] / 24.0)
+    out["is_peak_hour"] = out["order_hour"].isin([12, 13, 14, 19, 20, 21]).astype(int)
+    out["is_weekend"] = (ts.dt.dayofweek >= 5).astype(int)
+
+    # 4. Domain ratio feature
+    out["value_per_item"] = out["order_value_inr"] / out["items"].clip(lower=1)
+
+    # 5. Return strictly the leak-free feature matrix in fixed column order
+    return out[STAGE2_FEATURE_COLS]
+    
+    
+    
+    
+#recreate the leaky free dataset for train and test    
+train_base = build_features_without_leaky(train_df, freq_counts)
+x_test_base = build_features_without_leaky(test_df, freq_counts)
+
+# Sanity check: verify no leaky columns are present
+leaky_check = [c for c in x_test_base.columns if c.endswith("_issued") or c.endswith("_min")]
+assert len(leaky_check) == 0
+
+
+print("x_train_base.shape:", x_train_base.shape)
+print("x_test_base.shape:", x_test_base.shape)
+print("x_train_base (first 5 rows):\n", x_train_base.head())
+print("x_test_base (first 5 rows):\n", x_test_base.head())
+
+#Task 11: build first real model on the leak-free build_features 
+# pipeline, handle the ~6.5% class imbalance with class_weight="balanced", 
+# and evaluate it using 5-fold Stratified Cross-Validation
+
+#Build the preprocessing + Logistic Regression pipeline
+num_pipe = Pipeline([
+    ('imp',Imputer(strategy='median')),
+    ('scaler',StandardScaler())    
+])
+
+cat_pipe = Pipeline(
+    [('imp',Imputer(strategy='most_frequent')),
+    ('ohe',OneHotEncoder(handle_unknown='ignore'))
+])
+
+preprocess_linear=ColumnTransformer([
+    ('num',num_pipe,STAGE2_NUM_COLS),
+    ('cat',cat_pipe,STAGE2_CAT_COLS)
+    
+])
+
+log_reg_pipe=Pipeline([
+    ("features", FunctionTransformer(build_features_without_leaky,kw_args={"freq_counts":freq_counts})),
+    ("preprocess", preprocess_linear),
+    ("model",LogisticRegression(class_weight="balanced",
+                                max_iter=1000,
+                                random_state=42
+    )),
+])
+
+cv=StratifiedKFold(n_splits=5,shuffle=True,random_state=42)
+
+scoring={
+    "pr_auc":"average_precision",
+    "roc_auc":"roc_auc",
+    "f1_default":"f1"    
+}
+cv_results = cross_validate(
+    logreg_pipeline,
+    X_train,
+    y_train,
+    cv=cv,
+    scoring=scoring,
+    n_jobs=-1,
+)
+
+for metric_name, key in [
+    ("PR-AUC (Average Precision)", "test_pr_auc"),
+    ("ROC-AUC", "test_roc_auc"),
+    ("F1 (at 0.5 threshold)", "test_f1_default"),
+]:
+    scores = cv_results[key]
+    print(f"{metric_name:28s}: {scores.mean():.4f} ± {scores.std():.4f}")
+
+with open(output_path, "w", encoding="utf-8") as f:
+    f.write("\n\n # Training results \n\n")
+    f.write(f"Cross-validation testing results: {cv_results} \n\n")
+    f.write("\n\n")
+
+
+
+
