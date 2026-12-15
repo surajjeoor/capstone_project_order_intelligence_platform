@@ -22,11 +22,10 @@ from sklearn.metrics import (
 # - X_test, y_test (hold-out test set, untouched until now)
 # - OPTIMAL_THRESHOLD (locked from Task 14 OOF analysis)
 # - freq_counts (computed on train_df in Task 10)
-from src.task_13 import best_pipe
-from cancel_classifier_functions import x_test_base,y_test
-from task_14.py import OPTIMAL_THRESHOLD
-from cancel_classifier_functions import freq_counts
-X_test=x_test_base
+from src.task_13 import final_calibrated_model
+from src.cancel_prediction import freq_counts, test_x_raw as X_test, test_y as y_test
+from src.task_14 import OPTIMAL_THRESHOLD
+
 
 Path("reports/figures").mkdir(parents=True, exist_ok=True)
 Path("models").mkdir(parents=True, exist_ok=True)
