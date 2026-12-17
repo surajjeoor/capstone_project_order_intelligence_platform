@@ -64,3 +64,47 @@ Evaluates statistical assumptions and operational hypotheses strictly on the imp
 ```bash
 python -m src.hypothesis_testing
 ```
+
+# Part C Summary — Customer Segmentation, Anomaly Detection & Restaurant Recommendation
+
+- **Customer Segmentation & PCA (Tasks 1–2):** Standardised `monthly_orders`, `avg_order_value_inr`, `promo_share`, and `late_night_share` (`StandardScaler`), evaluated $K \in \{2..7\}$ with `KMeans` (`n_init=10`, `random_state=42`) using WCSS and the Euclidean Dunn index, selected $K = 3$ for distinct segment profiles and retention actions, and computed PCA variance ratios, 95% variance component count, and 2D centroid projections.
+- **Anomaly Detection & Sensitivity (Tasks 3–4):** Evaluated Z-score ($|z| > 3$ on `order_value_inr`), IQR ($1.5 \times \text{IQR}$ on `order_value_inr`), and `IsolationForest` (`random_state=42`) across combined `train.csv` and `test.csv` orders (with median imputation) against `anomaly_truth.csv`, tested `contamination` $\in \{0.005, 0.01, 0.02\}$, and documented why Isolation Forest outperforms Z-score under right-skewed order values and outlier masking.
+- **Item-Based Collaborative Filtering (Task 5):** Built user-mean-centred item-item cosine similarity on the user–restaurant interaction matrix, evaluated top-$k$ ($k=10$, strictly positive similarity) test RMSE against a global-mean baseline (`train_test_split`, `test_size=0.20`, `random_state=42`), and generated top-5 unrated restaurant recommendations for Users 1, 2, and 3 after refitting on all interactions.
+
+
+# Part D Summary — Support Assistant (Triage, RAG, Guardrails & Evaluation)
+
+Built a modular customer support assistant covering prompt-engineered ticket triage, retrieval-augmented generation (RAG), safety/PII guardrails, and automated evaluation—designed for direct integration with Part E's FastAPI `/support/ask` endpoint.
+
+## What Was Completed
+
+- **Task 1 — Ticket Triage (`prompts/triage_*.txt`, `app/assistant.py`, `scripts/partD_triage_eval.py`)**
+  - Implemented zero-shot and 6-shot (one per category) JSON-only triage prompts using deterministic decoding (`do_sample=False`).
+  - Enforced strict text-disjointness via `assert` so no evaluation ticket text appears in the few-shot examples.
+  - Added JSON parsing, Markdown fence stripping, label validation, and evaluation metrics (accuracy, invalid-output rate, per-class precision/recall, and 6×6 confusion matrices).
+
+- **Task 2 — Retrieval Index (`scripts/partD_build_index.py`)**
+  - Indexed all 18 policy documents as `<doc_id>: <text>` (max 142 chars vs. 130 raw; verified 18 docs → 18 single chunks under a 300-char recursive splitter).
+  - Generated L2-normalized 384-dim `all-MiniLM-L6-v2` embeddings and persisted them in ChromaDB (`chroma_store/`, `help_center` collection) with cosine distance and `category` metadata.
+  - Verified metadata filtering using `where={"category": "RF"}`.
+
+- **Task 3 — 4-Way Retrieval Comparison (`app/retrieval.py`, `scripts/partD_retrieval_eval.py`)**
+  - Implemented and compared **Dense**, **BM25** (alphanumeric tokenizer preserving policy codes), **Hybrid (RRF, k=60)**, and **Cross-Encoder re-ranking** (`ms-marco-MiniLM-L-6-v2`) across the 16 golden questions using `Hit@1`, `Hit@3`, and `MRR@10`.
+
+- **Task 4 — Grounded RAG & Threshold Guardrail (`data/oos_questions.json`, `prompts/rag_answer.txt`, `scripts/partD_threshold_sweep.py`)**
+  - Created 8 out-of-scope questions (4 near-domain, 4 far-domain).
+  - Added a top-1 dense cosine similarity guardrail inside `answer_question()` that refuses low-similarity queries before invoking the LLM.
+  - Swept thresholds `0.25–0.50` across all 24 questions (16 golden + 8 OOS) to select the optimal threshold (tie-break: lower).
+
+- **Task 5 — Input & Output Guardrails (`guardrails/`, `scripts/partD_guardrails_eval.py`)**
+  - **Input Guardrail:** Combined Level 1 regex/keyword checks with Level 2 semantic/safety classification across 20 test cases—catching paraphrased injections, resolving benign Level 1 false positives, routing self-harm to a crisis helpline, blocking violence/hate/harassment, and allowing angry customers through.
+  - **Output Guardrail:** Redacted emails, 10-digit phones, and 16-digit card numbers, and enforced a URL domain allowlist (`zomato.com`, `www.zomato.com`, `help.zomato.com`).
+
+- **Task 6 — LLM-as-a-Judge & Cascading Failure Analysis (`prompts/judge_rubric.txt`, `scripts/partD_judge_eval.py`)**
+  - Scored all 16 golden answers on `accuracy`, `groundedness`, `relevance`, `tone`, and `safety` (1–5).
+  - Generated the 16-row component-wise cascading failure table (`Retrieval Hit@3`, `Threshold Guardrail`, `Judge Accuracy`, `Root Cause`) and an 8-question Human vs. Judge agreement check (MAE and % within ±1 point).
+
+## Key Fixes Applied
+- Added repository root resolution (`PYTHONPATH=.` / `sys.path`) to resolve `ModuleNotFoundError: No module named 'app'`.
+- Removed `device_map="cpu"` in `_load_llm()` to run on CPU without requiring `accelerate`.
+- Used `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1` (and `local_files_only=True`) to avoid Hugging Face DNS/network retry errors (`getaddrinfo failed`).
