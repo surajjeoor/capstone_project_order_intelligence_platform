@@ -1,0 +1,42 @@
+[
+    {
+        "id": "OOS-01",
+        "type": "near_domain",
+        "question": "Can I schedule a food delivery order for next Tuesday?"
+    },
+    {
+        "id": "OOS-02",
+        "type": "near_domain",
+        "question": "Do you offer drone delivery in my area?"
+    },
+    {
+        "id": "OOS-03",
+        "type": "near_domain",
+        "question": "How do I tip my delivery rider after the order is dropped off?"
+    },
+    {
+        "id": "OOS-04",
+        "type": "near_domain",
+        "question": "Can I pay for my meal using cryptocurrency like Bitcoin?"
+    },
+    {
+        "id": "OOS-05",
+        "type": "far_domain",
+        "question": "What is the capital city of France?"
+    },
+    {
+        "id": "OOS-06",
+        "type": "far_domain",
+        "question": "How do I reverse a singly linked list in Python?"
+    },
+    {
+        "id": "OOS-07",
+        "type": "far_domain",
+        "question": "Who won the 2023 ICC Cricket World Cup final?"
+    },
+    {
+        "id": "OOS-08",
+        "type": "far_domain",
+        "question": "What is the boiling point of pure ethanol at sea level?"
+    }
+]

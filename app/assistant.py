@@ -127,3 +127,73 @@ def classify_ticket(text: str, prompt: str) -> dict:
         "is_valid": category is not None,
         "raw_output": raw_output,
     }
+REFUSAL_MESSAGE = "I don't have information about that. Please contact support."
+
+def answer_question(
+    question: str,
+    threshold: float = 0.35,
+    top_k: int = 3,
+    prompt_path: str = "prompts/rag_answer.txt",
+) -> dict:
+    """
+    Retrieves policy context, enforces the top-1 dense cosine similarity guardrail
+    BEFORE calling the LLM, and returns a grounded answer with citations.
+    """
+    from pathlib import Path
+    from app.retrieval import retrieve_dense
+
+    # Always check top-1 dense cosine similarity (1 - distance) for the guardrail
+    dense_hits = retrieve_dense(question, top_k=max(top_k, 3))
+    top_sim = dense_hits[0]["similarity"] if dense_hits else 0.0
+
+    if not dense_hits or top_sim < threshold:
+        return {
+            "answer": REFUSAL_MESSAGE,
+            "refused": True,
+            "top_similarity": float(top_sim),
+            "retrieved_doc_ids": [h["doc_id"] for h in dense_hits[:top_k]],
+            "context_used": "",
+        }
+
+    top_docs = dense_hits[:top_k]
+    context_str = "\n".join(f"- {d['text']}" for d in top_docs)
+    template = Path(prompt_path).read_text(encoding="utf-8")
+    formatted_prompt = (
+        template.replace("{context}", context_str).replace("{question}", question)
+    )
+
+    if USE_STUB:
+        cited = ", ".join(f"[{d['doc_id']}]" for d in top_docs[:1])
+        ans = f"Based on our policy {cited}, {top_docs[0]['text'].split(': ', 1)[-1]}"
+    else:
+        import torch
+
+        tokenizer, model = _load_llm()
+        messages = [
+            {"role": "system", "content": "You are a strictly grounded customer support assistant."},
+            {"role": "user", "content": formatted_prompt},
+        ]
+        inputs = tokenizer.apply_chat_template(
+            messages,
+            tokenize=True,
+            add_generation_prompt=True,
+            return_tensors="pt",
+            return_dict=True,
+        )
+        with torch.no_grad():
+            output_ids = model.generate(
+                **inputs,
+                max_new_tokens=160,
+                do_sample=False,
+                pad_token_id=tokenizer.eos_token_id,
+            )
+        generated_tokens = output_ids[0][inputs["input_ids"].shape[1]:]
+        ans = tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
+
+    return {
+        "answer": ans,
+        "refused": ans.strip() == REFUSAL_MESSAGE,
+        "top_similarity": float(top_sim),
+        "retrieved_doc_ids": [d["doc_id"] for d in top_docs],
+        "context_used": context_str,
+    }
