@@ -30,4 +30,3 @@
 | R-02 | Distribution drift (e.g., monsoon `heavy_rain` or longer delivery distances) | Medium | High | Weekly KS + PSI monitoring in `mlops/drift.py`; retrain when `PSI > 0.2`. |
 | R-03 | Prompt injection or PII leakage in `/support/ask` | Medium | High | Two-level input guardrail (`guardrails/input_guard.py`) + regex PII/URL output filter (`guardrails/output_guard.py`). |
 | R-04 | Uneven cancellation flagging across cities | Medium | Medium | Regular per-city fairness audit (selection ratio, TPR, FPR) and human review for medium/high bands. |
-| R-05 | Missing `chroma_store/` inside slim Docker container | High | Low | Documented in `docs/verification_log.md`; `/support/ask` fails safely with `refused: true`. |

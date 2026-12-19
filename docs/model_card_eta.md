@@ -17,7 +17,7 @@
 - **Exclusions:** `order_id`, `customer_id`, `cancelled`, `refund_issued`, and `delivery_time_min` (target).
 
 ## Metrics
-- **Overall Test Performance (from `FINAL` row of `experiments/experiment_log.csv`):**
+- **Overall Test Performance:**
   - Baseline RMSE (training mean): `53.9671` min
   - Test RMSE: `4.9856` min (`90.77%` reduction vs. baseline; target: `>= 30%`)
   - Test MAE: `3.6587` min

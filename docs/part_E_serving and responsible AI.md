@@ -2,7 +2,7 @@
 
 ## 1. Serving & Verification Summary
 - FastAPI service (`app/main.py`) exposes `GET /`, `GET /health`, `GET /info`, `POST /predict/eta`, `POST /predict/cancel-risk`, and `POST /support/ask`.
-- Both models (`models/eta_pipeline.joblib`, `models/cancel_pipeline.joblib`) and `models/cancel_threshold.json` are loaded once at startup via FastAPI `lifespan`.
+- Both models (`models/eta_bundle.joblib`, `models/cancel_pipeline.joblib`) and `models/cancel_threshold.json` are loaded once at startup via FastAPI `lifespan`.
 - Verbatim outputs for `tests/api_checks.py` (including 5-row `1e-9` parity, `422` validation, injection refusal), Docker build/run, release gate pass/fail runs, 200-request latency quantiles (`P50`, `P95`, `P99`), and 20 sample `logs/predictions.jsonl` lines are recorded in `docs/verification_log.md`.
 - **Why P99 matters more than average latency:** The mean hides rare slow outliers, whereas P99 captures the worst-case experience of 1 in 100 requests where timeouts, retries, and user frustration concentrate.
 - **Why the 5% minority-share gate is configurable:** For naturally rare events (such as fraud or cancellations below 5%), a rigid 5% floor would block valid data; making it configurable lets teams relax it intentionally without disabling other data-quality checks.
