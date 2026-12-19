@@ -108,3 +108,15 @@ Built a modular customer support assistant covering prompt-engineered ticket tri
 - Added repository root resolution (`PYTHONPATH=.` / `sys.path`) to resolve `ModuleNotFoundError: No module named 'app'`.
 - Removed `device_map="cpu"` in `_load_llm()` to run on CPU without requiring `accelerate`.
 - Used `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1` (and `local_files_only=True`) to avoid Hugging Face DNS/network retry errors (`getaddrinfo failed`).
+
+## Quick Operations Guide
+
+### 1. Run the API
+- **Local Uvicorn:** `.\run_server.ps1` (or `-Mode local`) → open `http://127.0.0.1:8000/docs` or `http://127.0.0.1:8000/health`
+- **Docker:** Ensure Docker Desktop (Linux engine) is running, then `.\run_server.ps1 -Mode docker`
+
+### 2. Verify & Gate
+- **API parity, latency & guardrails:**
+  ```powershell
+  $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"; $env:PYTHONPATH="."
+  python tests/api_checks.py
