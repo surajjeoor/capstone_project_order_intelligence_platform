@@ -2,7 +2,7 @@
 
 ## ADR-001: Embed `build_features` Inside Saved Pipelines via `FunctionTransformer`
 - **Context:** Offline training scripts and the online FastAPI service must execute identical feature engineering (including training-set `restaurant_id` frequency encoding) without training-serving skew.
-- **Decision:** Wrap `build_features(df, freq_counts)` as the first step of both `eta_pipeline.joblib` and `cancel_pipeline.joblib` using `FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})`.
+- **Decision:** Wrap `build_features(df, freq_counts)` as the first step of both `eta_bundle.joblib` and `cancel_pipeline.joblib` using `FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})`.
 - **Consequence:** Zero duplicate feature-engineering code in `app/main.py` and exact parity (`<= 1e-9`) between API and offline predictions. Model artifacts must only be loaded from trusted sources because they use `joblib`/pickle.
 
 ## ADR-002: Select Cancellation Threshold by Business Cost Instead of 0.50
