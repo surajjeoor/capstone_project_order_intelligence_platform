@@ -40,14 +40,11 @@ chroma_db/
 *.db
 *.pkl
 *.pickle
-*.joblib
-*.pt
 *.pth
 *.bin
 *.onnx
 *.safetensors
 artifacts/
-models/
 .cache/
 
 # Logs & temporary files

@@ -1,0 +1,7 @@
+{
+  "model_name": "Logistic Regression (balanced)",
+  "oof_pr_auc": 0.22723356038308187,
+  "threshold": 0.58,
+  "cost_fn_inr": 250.0,
+  "cost_fp_inr": 25.0
+}

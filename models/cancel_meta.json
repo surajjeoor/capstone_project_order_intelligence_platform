@@ -1,0 +1,6 @@
+{
+  "optimal_threshold": 0.08,
+  "test_pr_auc": 0.19513002254857706,
+  "test_roc_auc": 0.7368819776714515,
+  "test_brier_score": 0.05811623410559836
+}
