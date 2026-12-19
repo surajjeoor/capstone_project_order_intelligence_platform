@@ -1,0 +1,8 @@
+# Enable PyTorch CPU-only wheel index
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+transformers>=4.46,<6.0
+sentence-transformers>=3.0,<7.0
+chromadb>=0.5,<2.0
+rank-bm25>=0.2.2,<1.0
+langchain-text-splitters>=0.3,<2.0

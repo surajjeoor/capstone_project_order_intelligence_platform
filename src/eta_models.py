@@ -12,6 +12,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.ensemble import RandomForestRegressor
 from xgboost import XGBRegressor
 import joblib
+import sklearn
 
 from src.data_cleaning import print_df
 from src.features import (
@@ -156,6 +157,8 @@ def fit_linear_and_knn(
     knn_test_rmse = float(root_mean_squared_error(y_test, best_knn_pipe.predict(test_df)))
 
     return {
+        "lr_pipe":lr_pipe,
+        "best_knn_pipe":best_knn_pipe,
         "lr_cv_rmse": float(lr_cv_scores.mean()),
         "lr_test_rmse": lr_test_rmse,
         "lr_intercept": float(lr_pipe.named_steps["model"].intercept_),
@@ -286,6 +289,11 @@ def fit_regularized_models(
         "lasso_zero_count": len(zero_rows),
         "lasso_total_features": len(lasso_features),
         "lasso_zero_df": pd.DataFrame(zero_rows),
+        "best_models": {
+            "ridge": ridge_gs.best_estimator_,
+            "lasso": lasso_gs.best_estimator_,
+            "elastic_net": enet_gs.best_estimator_,
+        },
     }
 
 
@@ -386,6 +394,9 @@ def fit_tree_ensembles(
     xgb_test_rmse = float(root_mean_squared_error(y_test, xgb_test_preds))
     xgb_test_r2 = float(r2_score(y_test, xgb_test_preds))
 
+    rf_pipe = Pipeline([("prep", tree_prep), ("model", rf)])
+    xgb_pipe = Pipeline([("prep", tree_prep), ("model", xgb_model)])
+
     return {
         "eta_train_n": len(eta_train),
         "eta_val_n": len(eta_val),
@@ -401,6 +412,8 @@ def fit_tree_ensembles(
         "xgb_val_r2": xgb_val_r2,
         "xgb_test_rmse": xgb_test_rmse,
         "xgb_test_r2": xgb_test_r2,
+        "rf_pipe": rf_pipe,
+        "xgb_pipe": xgb_pipe,
     }
 
 
@@ -620,4 +633,28 @@ if __name__ == "__main__":
 joblib.dump(lin_knn, "lin_knn.joblib")
 joblib.dump(reg, "reg.joblib")
 joblib.dump(trees, "trees.joblib")
+
+eta_bundle = {
+    "schema_version": 1,
+    "target_col": TARGET_COL,
+    "feature_cols": list(train_df.columns.drop(TARGET_COL, errors="ignore")),
+    "freq_counts": freq_counts,
+    "sklearn_version": sklearn.__version__,
+    "models": {
+        "linear_regression": lin_knn["lr_pipe"],
+        "knn": lin_knn["best_knn_pipe"],
+        "ridge": reg["best_models"]["ridge"],
+        "lasso": reg["best_models"]["lasso"],
+        "elastic_net": reg["best_models"]["elastic_net"],
+        "random_forest": trees["rf_pipe"],   # prep + rf wrapped as a Pipeline
+        "xgboost": trees["xgb_pipe"],         # prep + xgb wrapped as a Pipeline
+    },
+    "metrics_summary": {
+        "lin_knn": {k: v for k, v in lin_knn.items() if not k.endswith("_pipe") and not k.endswith("_df")},
+        "reg": {k: v for k, v in reg.items() if k != "best_models" and not k.endswith("_df")},
+        "trees": {k: v for k, v in trees.items() if not k.endswith("_pipe") and not k.endswith("_df")},
+    },
+}
+
+joblib.dump(eta_bundle, "models/eta_bundle.joblib", compress=3)
 

@@ -61,21 +61,3 @@ Cost weights: `FN = INR 250`, `FP = INR 25` (swept `0.05` to `0.95` on training 
 - **Expected OOF Cost:** `INR 11.65` per order (`INR 11647.97` per 1,000 orders)
 
 
-## Task 14 — Threshold Optimization & Cost Analysis (OOF)
-
-Cost weights: `FN = INR 250`, `FP = INR 25` (swept `0.05` to `0.95` on training out-of-fold probabilities only).
-
-| Strategy             |   threshold |   precision |   recall |     f1 |   flag_rate |   cost_per_order_inr |   cost_per_1000_orders_inr |
-|:---------------------|------------:|------------:|---------:|-------:|------------:|---------------------:|---------------------------:|
-| Default (0.50)       |       0.5   |      0.5152 |   0.0281 | 0.0532 |      0.0036 |                16.08 |                    16076.9 |
-| Max F1 Score         |       0.145 |      0.2424 |   0.368  | 0.2923 |      0.1002 |                12.32 |                    12323.1 |
-| Min Expected Cost    |       0.08  |      0.1572 |   0.6337 | 0.2519 |      0.266  |                11.65 |                    11648   |
-| High Recall (>= 60%) |       0.085 |      0.16   |   0.604  | 0.253  |      0.249  |                11.76 |                    11762.3 |
-
-**Chosen Threshold for Task 15:**
-- **Optimal Threshold (Min Cost):** `0.0800`
-- **Precision:** `0.1572`
-- **Recall:** `0.6337`
-- **Flag Rate:** `0.2660` (26.6% of orders)
-- **Expected OOF Cost:** `INR 11.65` per order (`INR 11647.97` per 1,000 orders)
-
