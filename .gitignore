@@ -61,4 +61,7 @@ temp/
 .DS_Store
 Thumbs.db
 desktop.ini
-eta_*
+eta_bundle.joblib
+eta_pipeline.joblib
+lin_knn.joblib
+reg.joblib
