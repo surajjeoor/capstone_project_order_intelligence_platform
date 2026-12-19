@@ -46,10 +46,8 @@ chroma_db/
 *.safetensors
 artifacts/
 .cache/
-
 # Logs & temporary files
-*.log
-logs/
+
 tmp/
 temp/
 
@@ -61,7 +59,4 @@ temp/
 .DS_Store
 Thumbs.db
 desktop.ini
-eta_bundle.joblib
-eta_pipeline.joblib
-lin_knn.joblib
-reg.joblib
+git fetch origin
