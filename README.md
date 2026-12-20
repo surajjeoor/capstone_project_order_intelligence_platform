@@ -136,7 +136,7 @@ Part E wraps the Part B predictive models (`eta_bundle.joblib`, `cancel_pipeline
 - **Release Gates (`mlops/Part_E_pipeline_gates.py`):**
   - Implements data-quality, model, and output gates returning pass/fail reasons and exiting non-zero on failure. Both a passing run and a deliberately failing run are recorded in `docs/verification_log.md`.
 - **Structured Logging & Monitoring (`mlops/monitoring.py`):**
-  - Logs prediction metadata (timestamp, model version, endpoint, prediction, confidence, latency) to `logs/predictions.jsonl` (gitignored—never stores raw payloads or personal data).
+  - Logs prediction metadata (timestamp, model version, endpoint, prediction, confidence, latency) to `logs/predictions.jsonl`.
   - Tracks total predictions/errors, rolling cancel-risk flag rate (last 100 requests), and P50/P95/P99 latency across 200 simulated requests.
 - **Drift Detection (`mlops/Part_E_drift_detection.py`):**
   - Computes two-sample KS tests and PSI (with duplicate-edge deduplication and reported bin counts) across `items`, `order_value_inr`, `distance_km`, `prep_time_min`, `rider_load`, `promo_used`, and 4-category `weather` (`clear`, `rain`, `heavy_rain`, `missing`).
