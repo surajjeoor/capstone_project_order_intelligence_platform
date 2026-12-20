@@ -110,4 +110,44 @@ Evaluated on `data/test.csv` at the saved cancel-risk threshold `0.50`:
 | `golden_set.json` | `expected_doc_id` | non-identifying | Ground-truth policy document identifier. |
 
 ---
+## Resolving GitHub `GH001` Large File Error for Model Artifacts
+
+### Context
+Pushing trained ML artifacts for `capstone_project_order_intelligence_platform` to GitHub failed because `trees.joblib` (189.17 MB) exceeded GitHub's 100 MB file size limit (and the project's 25 MB/file guideline). Additional oversized ETA artifacts were also present locally.
+
+### Actions Taken
+1. **Updated `.gitignore` for `models/`:** Allowed required model files (`eta_pipeline.joblib`, `cancel_pipeline.joblib`, `cancel_threshold.json`, `cancel_mlp.pt`) while keeping ignored outputs (`logs/predictions.jsonl`, `chroma_store/`).
+2. **Audited file sizes in PowerShell:** Confirmed `cancel_*` artifacts were small (`<= 1.08 MB`), while `eta_pipeline.joblib` (`39.6 MB`) and `eta_bundle.joblib` (`39.56 MB`) exceeded 25 MB.
+3. **Compressed saved models:** Loaded existing `.joblib` artifacts and re-saved them with `joblib.dump(..., compress=3)` (resolving the `NameError: name 'model' is not defined` issue).
+4. **Stripped `trees.joblib` from Git history:** Rewrote commit history to permanently remove the 189.17 MB blob (which automatically dropped the `origin` remote when using `git-filter-repo`).
+5. **Restored remote & pushed:** Re-added `origin`, fetched the remote state to resolve the `stale info` rejection on `--force-with-lease`, and prepared the final force push to `main`.
+
+### Key Commands Used
+
+```powershell
+# 1. Inspect model file sizes (MB)
+Get-ChildItem -Path models | Select-Object Name, @{Name="SizeMB";Expression={[math]::Round($_.Length / 1MB, 2)}}
+
+# 2. Compress an existing saved model in place
+python -c "import joblib; m = joblib.load('models/eta_pipeline.joblib'); joblib.dump(m, 'models/eta_pipeline.joblib', compress=3)"
+
+# 3. Check which commits contain trees.joblib
+git log --all --stat -- "*trees.joblib"
+
+# 4. Remove trees.joblib from Git history
+git filter-branch --force --index-filter "git rm --cached --ignore-unmatch trees.joblib */trees.joblib" --prune-empty --tag-name-filter cat -- --all
+# Or using git-filter-repo:
+# git filter-repo --path trees.joblib --invert-paths --force
+
+# 5. Re-add origin remote (if removed by git-filter-repo)
+git remote add origin [https://github.com/surajjeoor/capstone_project_order_intelligence_platform.git](https://github.com/surajjeoor/capstone_project_order_intelligence_platform.git)
+
+# 6. Stage, commit, sync, and force push cleaned main branch
+git add .gitignore models/
+git commit -m "Add compressed model artifacts under 25 MB"
+git fetch origin
+git push -u origin main --force-with-lease
+
+```
+
 
