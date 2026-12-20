@@ -69,7 +69,7 @@ Evaluates statistical assumptions and operational hypotheses strictly on the imp
 ```bash
 python -m src.hypothesis_testing
 ```
-### Part B — Cancellation Risk Classification
+## Part B — Cancellation Risk Classification
 
 A leakage-controlled machine learning pipeline for predicting order cancellation risk (~6.5% positive base rate) under 5-fold `StratifiedKFold` cross-validation, evaluated primarily on Precision-Recall AUC (PR-AUC).
 
@@ -77,18 +77,18 @@ A leakage-controlled machine learning pipeline for predicting order cancellation
 - **Pipeline Design:** Combines `FunctionTransformer` (`build_features_without_leaky`), `ColumnTransformer`, and `Pipeline` with imbalance-aware class weighting.
 - **Scope (Tasks 9–16):** Imbalance diagnostics and leakage verification (Tasks 9–10), Logistic Regression baseline (Task 11), tree and gradient-boosted model benchmarking (Task 12), hyperparameter tuning and probability calibration (Task 13), out-of-fold threshold optimization (Task 14), single hold-out evaluation and pipeline serialization (Task 15), and error/subgroup slicing (Task 16).
 
-# Part C Summary — Customer Segmentation, Anomaly Detection & Restaurant Recommendation
+## Part C Summary — Customer Segmentation, Anomaly Detection & Restaurant Recommendation
 
 - **Customer Segmentation & PCA (Tasks 1–2):** Standardised `monthly_orders`, `avg_order_value_inr`, `promo_share`, and `late_night_share` (`StandardScaler`), evaluated $K \in \{2..7\}$ with `KMeans` (`n_init=10`, `random_state=42`) using WCSS and the Euclidean Dunn index, selected $K = 3$ for distinct segment profiles and retention actions, and computed PCA variance ratios, 95% variance component count, and 2D centroid projections.
 - **Anomaly Detection & Sensitivity (Tasks 3–4):** Evaluated Z-score ($|z| > 3$ on `order_value_inr`), IQR ($1.5 \times \text{IQR}$ on `order_value_inr`), and `IsolationForest` (`random_state=42`) across combined `train.csv` and `test.csv` orders (with median imputation) against `anomaly_truth.csv`, tested `contamination` $\in \{0.005, 0.01, 0.02\}$, and documented why Isolation Forest outperforms Z-score under right-skewed order values and outlier masking.
 - **Item-Based Collaborative Filtering (Task 5):** Built user-mean-centred item-item cosine similarity on the user–restaurant interaction matrix, evaluated top-$k$ ($k=10$, strictly positive similarity) test RMSE against a global-mean baseline (`train_test_split`, `test_size=0.20`, `random_state=42`), and generated top-5 unrated restaurant recommendations for Users 1, 2, and 3 after refitting on all interactions.
 
 
-# Part D Summary — Support Assistant (Triage, RAG, Guardrails & Evaluation)
+## Part D Summary — Support Assistant (Triage, RAG, Guardrails & Evaluation)
 
 Built a modular customer support assistant covering prompt-engineered ticket triage, retrieval-augmented generation (RAG), safety/PII guardrails, and automated evaluation—designed for direct integration with Part E's FastAPI `/support/ask` endpoint.
 
-## What Was Completed
+### What Was Completed
 
 - **Task 1 — Ticket Triage (`prompts/triage_*.txt`, `app/assistant.py`, `scripts/partD_triage_eval.py`)**
   - Implemented zero-shot and 6-shot (one per category) JSON-only triage prompts using deterministic decoding (`do_sample=False`).
@@ -116,7 +116,7 @@ Built a modular customer support assistant covering prompt-engineered ticket tri
   - Scored all 16 golden answers on `accuracy`, `groundedness`, `relevance`, `tone`, and `safety` (1–5).
   - Generated the 16-row component-wise cascading failure table (`Retrieval Hit@3`, `Threshold Guardrail`, `Judge Accuracy`, `Root Cause`) and an 8-question Human vs. Judge agreement check (MAE and % within ±1 point).
 
-## Key Fixes Applied
+### Key Fixes Applied
 - Added repository root resolution (`PYTHONPATH=.` / `sys.path`) to resolve `ModuleNotFoundError: No module named 'app'`.
 - Removed `device_map="cpu"` in `_load_llm()` to run on CPU without requiring `accelerate`.
 - Used `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1` (and `local_files_only=True`) to avoid Hugging Face DNS/network retry errors (`getaddrinfo failed`).
