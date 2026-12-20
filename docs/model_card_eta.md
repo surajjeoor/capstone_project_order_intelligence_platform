@@ -1,8 +1,8 @@
 # Model Card — Delivery-Time (ETA) Regression Model
 
 ## Model Details
-- **Model Name / Version:** `eta_pipeline` (`eta-v1.0.0`)
-- **Artifact Path:** `models/eta_pipeline.joblib`
+- **Model Name / Version:** `eta_bundle` (`eta-v1.0.0`)
+- **Artifact Path:** `models/eta_bundle.joblib`
 - **Model Type:** [e.g., Ridge / Random Forest / XGBoost Regressor] inside a scikit-learn `Pipeline`
 - **First Pipeline Step:** `FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})`
 
