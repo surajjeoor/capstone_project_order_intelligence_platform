@@ -1,5 +1,5 @@
 # Capstone Project  Zomato Order Intelligence Platform: Delivery-Time, Cancellation-Risk and Support-Assistant System
-This repository is dedicated to create a zomato like order intelligence platform where there are different intelligent component interconnected with one another.The order intelligence platform takes the decision in tough scenarios like: how long the food will take to reach the custome, whether the order will be cancelled or not, how was the experience for the customer, which restaurants available nearby. Besides I am building the chabot using the RAG technique to answer the customer queries.
+This repository is dedicated to create a zomato like order intelligence platform where there are different intelligent component interconnected with one another.The order intelligence platform takes the decision in tough scenarios like: how long the food will take to reach the customer, whether the order will be cancelled or not, how was the experience for the customer, which restaurants available nearby. Besides I am building the chabot using the RAG technique to answer the customer queries.
 
 The whole project is divided into 5 parts/ stages
 
@@ -20,10 +20,15 @@ The whole project is divided into 5 parts/ stages
 4. All of those tasks performs under the one function which returns cleaned orders dataframe
 5. The data has be splitted further in 80% and 20% for training and testing respectively which is saved as train.csv and test.csv.
 6. As a part of outlier finding, only one column i.e. the value_in_inr has been analysed. After calculating quartiles Q1, Q3 and Interquartile range, I have checked whether the value is Below Q1 or Above Q3 and here is the report of the same.
-{Show Outlier report}
+## Outlier Statistics
+
+|   q1 |   q3 |   iqr |   lower_fence |   upper_fence |   train_flagged |   test_flagged |
+|-----:|-----:|------:|--------------:|--------------:|----------------:|---------------:|
+|  406 | 1067 |   661 |        -585.5 |        2058.5 |             120 |             31 |
+
 7. Further couple of tasks has been wrapped up under the function merge_and_verify_summaries from Audit.py library where the tables of restaurant and customer has joined to orders table on restaurant id and customer id. Further, this merge is tested over there using assert function. After that further group summary by city and weather has been calculated and presented over there.
 
-8. The following os the things I have done in Exploratory data analysis
+8. The following outlines the things I have done in Exploratory data analysis
 
 ### Exploratory Data Analysis (`run_task7_eda`)
 
@@ -40,7 +45,7 @@ To prevent data leakage from the test split, exploratory analysis is computed st
    - Ranks features by absolute correlation (`|r|`) and extracts the top 3 strongest predictors along with their signed `pearson_r` and magnitude `abs_r` into `top3_corr_df`.
 
 9. This is the following for the task 8:
-### Hypothesis Testing & Confidence Intervals (`src/hypothesis_testing.py`)
+### Hypothesis Testing & Confidence Intervals (`src/PartA_hypothesis_testing.py`)
 
 Evaluates statistical assumptions and operational hypotheses strictly on the imputed training set (`data/data_sources/train.csv`) at significance level $\alpha = 0.05$, and exports a structured Markdown report to `reports/hypothesis_testing_report.md`:
 
@@ -64,6 +69,13 @@ Evaluates statistical assumptions and operational hypotheses strictly on the imp
 ```bash
 python -m src.hypothesis_testing
 ```
+### Part B — Cancellation Risk Classification
+
+A leakage-controlled machine learning pipeline for predicting order cancellation risk (~6.5% positive base rate) under 5-fold `StratifiedKFold` cross-validation, evaluated primarily on Precision-Recall AUC (PR-AUC).
+
+- **Leakage Controls:** Excludes post-outcome fields (`refund_issued`, `delivery_time_min`), raw identifiers/timestamps, and keeps frequency maps and restaurant metadata joins leak-free.
+- **Pipeline Design:** Combines `FunctionTransformer` (`build_features_without_leaky`), `ColumnTransformer`, and `Pipeline` with imbalance-aware class weighting.
+- **Scope (Tasks 9–16):** Imbalance diagnostics and leakage verification (Tasks 9–10), Logistic Regression baseline (Task 11), tree and gradient-boosted model benchmarking (Task 12), hyperparameter tuning and probability calibration (Task 13), out-of-fold threshold optimization (Task 14), single hold-out evaluation and pipeline serialization (Task 15), and error/subgroup slicing (Task 16).
 
 # Part C Summary — Customer Segmentation, Anomaly Detection & Restaurant Recommendation
 
@@ -108,6 +120,33 @@ Built a modular customer support assistant covering prompt-engineered ticket tri
 - Added repository root resolution (`PYTHONPATH=.` / `sys.path`) to resolve `ModuleNotFoundError: No module named 'app'`.
 - Removed `device_map="cpu"` in `_load_llm()` to run on CPU without requiring `accelerate`.
 - Used `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1` (and `local_files_only=True`) to avoid Hugging Face DNS/network retry errors (`getaddrinfo failed`).
+
+## Part E — Serving, MLOps, Monitoring & Responsible AI
+
+Part E wraps the Part B predictive models (`eta_bundle.joblib`, `cancel_pipeline.joblib`, `cancel_threshold.json`) and the Part D support assistant behind a single production-minded FastAPI service, complete with release gates, monitoring, drift checks, and responsible-AI documentation.
+
+### What Was Built
+
+- **API Service (`app/main.py` & `tests/api_checks.py`):**
+  - Endpoints: `GET /`, `GET /health`, `GET /info`, `POST /predict/eta`, `POST /predict/cancel-risk`, and `POST /support/ask`.
+  - Input validation via Pydantic; models load once at startup and reuse the training `build_features` function via `FunctionTransformer` to prevent training–serving skew.
+  - `tests/api_checks.py` verifies `200` responses, `422` validation errors (e.g., `items = 0`), offline-vs-API prediction parity (within `1e-9`) on 5 clean test rows, and prompt-injection refusal on `/support/ask`.
+- **Containerisation & Packaging:**
+  - Pinned `requirements.txt` (CPU-only PyTorch via PyTorch CPU index to keep image size small), `.gitignore`, `.dockerignore`, and a slim-Python `Dockerfile` serving Uvicorn on `0.0.0.0:8000`.
+- **Release Gates (`mlops/Part_E_pipeline_gates.py`):**
+  - Implements data-quality, model, and output gates returning pass/fail reasons and exiting non-zero on failure. Both a passing run and a deliberately failing run are recorded in `docs/verification_log.md`.
+- **Structured Logging & Monitoring (`mlops/monitoring.py`):**
+  - Logs prediction metadata (timestamp, model version, endpoint, prediction, confidence, latency) to `logs/predictions.jsonl` (gitignored—never stores raw payloads or personal data).
+  - Tracks total predictions/errors, rolling cancel-risk flag rate (last 100 requests), and P50/P95/P99 latency across 200 simulated requests.
+- **Drift Detection (`mlops/Part_E_drift_detection.py`):**
+  - Computes two-sample KS tests and PSI (with duplicate-edge deduplication and reported bin counts) across `items`, `order_value_inr`, `distance_km`, `prep_time_min`, `rider_load`, `promo_used`, and 4-category `weather` (`clear`, `rain`, `heavy_rain`, `missing`).
+  - Compares `data/train.csv` against both unshifted `data/test.csv` and a shifted test copy (`distance_km + 4`, `heavy_rain` scaled to 25%).
+- **Responsible AI & Documentation:**
+  - **Fairness:** Per-city selection rate, TPR, FPR, precision, demographic parity difference, equal-opportunity difference, and selection ratio at the chosen cancel-risk threshold.
+  - **Privacy:** Classification of all columns/keys across the generated CSV and JSON files (direct identifier, quasi-identifier, non-identifying) and logging policy.
+  - **Model Cards & Decisions:** `docs/model_card_eta.md`, `docs/model_card_cancel_risk.md`, `docs/decisions.md` (with 3+ decision records and a risk register), and a 3-band human-oversight policy table in `reports/partE_serving_and_responsible_ai.md`.
+- **Version Control:**
+  - All work consolidated on `main` with at least 12 descriptive commits across 8+ days between 1 and 20 December 2026.
 
 ## Quick Operations Guide
 
